@@ -27,7 +27,7 @@
   <!-- 지면 기준 좌표 -->
   <link name="base_footprint"/>
 
-  <!-- 차체 기준 좌표 -->
+  <!-- 차체 -->
   <link name="base_link">
     <visual>
       <geometry>
@@ -198,9 +198,10 @@
     <origin xyz="-0.16 0 -0.08" rpy="0 0 0"/>
   </joint>
 
-  <!-- LiDAR -->
+  <!-- LiDAR: 링크 원점은 원통 위의 스캔 높이 -->
   <link name="lidar_link">
     <visual>
+      <origin xyz="0 0 -0.04" rpy="0 0 0"/>
       <geometry>
         <cylinder radius="0.045" length="0.05"/>
       </geometry>
@@ -208,6 +209,7 @@
     </visual>
 
     <collision>
+      <origin xyz="0 0 -0.04" rpy="0 0 0"/>
       <geometry>
         <cylinder radius="0.045" length="0.05"/>
       </geometry>
@@ -217,8 +219,35 @@
   <joint name="lidar_joint" type="fixed">
     <parent link="base_link"/>
     <child link="lidar_link"/>
-    <origin xyz="0.05 0 0.36" rpy="0 0 0"/>
+    <origin xyz="0.05 0 0.40" rpy="0 0 0"/>
   </joint>
+
+  <!-- Gazebo LiDAR 센서 -->
+  <gazebo reference="lidar_link">
+    <sensor name="lidar" type="gpu_lidar">
+      <topic>/scan</topic>
+      <gz_frame_id>lidar_link</gz_frame_id>
+      <update_rate>10</update_rate>
+      <always_on>true</always_on>
+      <visualize>false</visualize>
+
+      <lidar>
+        <scan>
+          <horizontal>
+            <samples>360</samples>
+            <resolution>1</resolution>
+            <min_angle>-3.14159</min_angle>
+            <max_angle>3.14159</max_angle>
+          </horizontal>
+        </scan>
+        <range>
+          <min>0.12</min>
+          <max>8.0</max>
+          <resolution>0.01</resolution>
+        </range>
+      </lidar>
+    </sensor>
+  </gazebo>
 
   <!-- 전면 카메라 -->
   <link name="camera_link">
@@ -241,7 +270,8 @@
     <child link="camera_link"/>
     <origin xyz="0.245 0 0.08" rpy="0 0 0"/>
   </joint>
-  <!-- Gazebo differential drive controller -->
+
+  <!-- Gazebo 차동구동 컨트롤러 -->
   <gazebo>
     <plugin
       filename="gz-sim-diff-drive-system"

@@ -19,6 +19,12 @@ def generate_launch_description():
         value_type=str,
     )
 
+    world_file = PathJoinSubstitution([
+        FindPackageShare("delivery_robot_simulation"),
+        "worlds",
+        "delivery_world.sdf",
+    ])
+
     gazebo = IncludeLaunchDescription(
         PythonLaunchDescriptionSource([
             PathJoinSubstitution([
@@ -28,19 +34,17 @@ def generate_launch_description():
             ])
         ]),
         launch_arguments={
-            "gz_args": "-r empty.sdf",
+            "gz_args": ["-r ", world_file],
         }.items(),
     )
 
     robot_state_publisher = Node(
         package="robot_state_publisher",
         executable="robot_state_publisher",
-        parameters=[
-            {
-                "robot_description": robot_description,
-                "use_sim_time": True,
-            }
-        ],
+        parameters=[{
+            "robot_description": robot_description,
+            "use_sim_time": True,
+        }],
         output="screen",
     )
 
@@ -55,8 +59,8 @@ def generate_launch_description():
             "-z", "0.05",
         ],
         output="screen",
-        
     )
+
     cmd_vel_bridge = Node(
         package="ros_gz_bridge",
         executable="parameter_bridge",
@@ -64,6 +68,7 @@ def generate_launch_description():
             "/cmd_vel@geometry_msgs/msg/Twist@gz.msgs.Twist",
             "/odom@nav_msgs/msg/Odometry[gz.msgs.Odometry",
             "/tf@tf2_msgs/msg/TFMessage[gz.msgs.Pose_V",
+            "/scan@sensor_msgs/msg/LaserScan[gz.msgs.LaserScan",
         ],
         output="screen",
     )
