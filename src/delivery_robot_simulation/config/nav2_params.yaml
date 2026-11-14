@@ -44,7 +44,7 @@ bt_navigator:
     robot_base_frame: base_footprint
     odom_topic: /odom
     bt_loop_duration: 10
-    default_server_timeout: 20
+    default_server_timeout: 200
     wait_for_service_timeout: 1000
     action_server_result_timeout: 900.0
     navigators:
@@ -80,7 +80,7 @@ controller_server:
     general_goal_checker:
       stateful: true
       plugin: nav2_controller::SimpleGoalChecker
-      xy_goal_tolerance: 0.15
+      xy_goal_tolerance: 0.25
       yaw_goal_tolerance: 0.2
     FollowPath:
       plugin: nav2_mppi_controller::MPPIController
