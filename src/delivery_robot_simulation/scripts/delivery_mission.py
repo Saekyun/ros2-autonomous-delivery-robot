@@ -2,7 +2,8 @@
 """배송 시나리오: 출발지 -> 배송지 -> 대기 -> 출발지 복귀.
 
 사용법:
-  python3 delivery_mission.py --runs 1 --ros-args -p use_sim_time:=true
+  ros2 run delivery_robot_simulation delivery_mission.py --runs 10 \
+    --ros-args -p use_sim_time:=true
 결과는 ~/ros2_ws/delivery_results_v2.csv 에 누적 기록된다.
 """
 import argparse
@@ -10,12 +11,14 @@ import csv
 import math
 import os
 import sys
+import threading
 import time
 from datetime import datetime
 
 import rclpy
 from geometry_msgs.msg import PoseStamped
 from nav2_simple_commander.robot_navigator import BasicNavigator, TaskResult
+from rclpy.executors import SingleThreadedExecutor
 from rclpy.time import Time
 from rclpy.utilities import remove_ros_args
 from tf2_ros import Buffer, TransformListener
@@ -111,9 +114,15 @@ def main():
 
     rclpy.init(args=sys.argv)
     nav = BasicNavigator()
+    # TF 수신용 노드는 직접 만든 실행기로 돌리고, 끝날 때 직접 멈춘다.
+    # (spin_thread=True 를 쓰면 종료 순서가 꼬여 'Exception ignored' 가 출력됨)
     tf_node = rclpy.create_node("delivery_mission_tf")
     tf_buffer = Buffer()
-    TransformListener(tf_buffer, tf_node, spin_thread=True)
+    tf_listener = TransformListener(tf_buffer, tf_node)
+    tf_executor = SingleThreadedExecutor()
+    tf_executor.add_node(tf_node)
+    tf_thread = threading.Thread(target=tf_executor.spin, daemon=True)
+    tf_thread.start()
 
     legs = []
     rows = []
@@ -160,8 +169,11 @@ def main():
                   f"방향오차 {fmt(r['yaw'], 3)} rad")
     print(f"기록 파일: {RESULT_FILE}")
 
-    nav.destroy_node()
+    tf_executor.shutdown()
+    tf_thread.join(timeout=2.0)
+    del tf_listener  # 노드가 살아 있을 때 구독을 정리하도록 여기서 해제
     tf_node.destroy_node()
+    nav.destroy_node()
     rclpy.shutdown()
 
 
