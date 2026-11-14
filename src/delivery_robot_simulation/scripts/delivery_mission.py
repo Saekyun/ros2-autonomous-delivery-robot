@@ -46,9 +46,10 @@ SCENARIOS = {
 
 WAIT_AT_STOP = 5.0       # 배송지 대기 시간(초)
 LEG_TIMEOUT = 120.0      # 한 구간 제한 시간(초, 실제 시간)
-RESULT_FILE = os.path.expanduser("~/ros2_ws/delivery_results_v3.csv")
+RESULT_FILE = os.path.expanduser("~/ros2_ws/delivery_results_v4.csv")
 HEADER = ["시각", "시나리오", "회차", "구간", "결과", "실제시간(초)",
-          "시뮬시간(초)", "위치오차(m)", "방향오차(rad)", "비고"]
+          "시뮬시간(초)", "위치오차(m)", "방향오차(rad)",
+          "실제도착오차(m)", "위치추정오차(m)", "비고"]
 
 # 갑작스런 장애물: 출발지-배송지 직선 경로 한가운데, LiDAR(약 0.52 m)보다 높게
 OBSTACLE_NAME = "sudden_box"
@@ -87,6 +88,29 @@ def remove_obstacle():
          "--reqtype", "gz.msgs.Entity", "--reptype", "gz.msgs.Boolean",
          "--timeout", "3000", "--req", f'name: "{OBSTACLE_NAME}" type: MODEL'],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def ground_truth():
+    """Gazebo가 아는 로봇의 실제 (x, y). 못 읽으면 None."""
+    try:
+        out = subprocess.run(
+            [gz_cmd(), "topic", "-e", "-n", "1", "-t", f"/world/{GZ_WORLD}/pose/info"],
+            capture_output=True, text=True, timeout=5).stdout
+    except Exception:
+        return None
+    i = out.find('name: "delivery_robot"')
+    if i < 0:
+        return None
+    block = out[i:]
+    j = block.find("orientation")
+    block = block[:j] if j > 0 else block
+    vals = {"x": 0.0, "y": 0.0}  # 0 인 값은 출력에서 빠지므로 기본값 0
+    for line in block.splitlines():
+        line = line.strip()
+        for k in ("x", "y"):
+            if line.startswith(k + ":"):
+                vals[k] = float(line.split(":", 1)[1])
+    return vals["x"], vals["y"]
 
 
 def make_pose(nav, x, y, yaw):
@@ -165,6 +189,9 @@ def drive(nav, tf_node, tf_buffer, name, target, with_obstacle=False):
     pose = current_pose(tf_buffer)
     dist = math.hypot(pose[0] - x, pose[1] - y) if pose else None
     yaw_err = abs(wrap(yaw - pose[2])) if pose else None
+    gt = ground_truth()
+    true_dist = math.hypot(gt[0] - x, gt[1] - y) if gt else None
+    loc_err = math.hypot(gt[0] - pose[0], gt[1] - pose[1]) if (gt and pose) else None
 
     if timed_out:
         print(f"[{name}] 제한 시간 초과, 취소")
@@ -178,8 +205,11 @@ def drive(nav, tf_node, tf_buffer, name, target, with_obstacle=False):
     print(f"[{name}] {result} / 실제 {wall:.1f}초, 시뮬 {sim:.1f}초 / "
           f"위치오차 {fmt(dist, 3) or '?'} m, 방향오차 {fmt(yaw_err, 3) or '?'} rad"
           + (f" / {note}" if note else ""))
+    print(f"[{name}] 실제 도착오차 {fmt(true_dist, 3) or '?'} m, "
+          f"위치추정 오차 {fmt(loc_err, 3) or '?'} m")
     return {"result": result, "wall": wall, "sim": sim,
-            "dist": dist, "yaw": yaw_err, "note": note}
+            "dist": dist, "yaw": yaw_err, "note": note,
+            "true": true_dist, "loc": loc_err}
 
 
 def main():
@@ -223,7 +253,8 @@ def main():
                     datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                     args.scenario, run, name, r["result"],
                     fmt(r["wall"], 1), fmt(r["sim"], 1),
-                    fmt(r["dist"], 3), fmt(r["yaw"], 3), r["note"],
+                    fmt(r["dist"], 3), fmt(r["yaw"], 3),
+                    fmt(r.get("true"), 3), fmt(r.get("loc"), 3), r["note"],
                 ])
                 if r["result"] != "성공":
                     # 실패한 자리에서 다음 회차를 시작하지 않도록 출발지로 돌려보낸다.
@@ -261,6 +292,10 @@ def main():
         if yaws:
             print(f"방향오차: 평균 {sum(yaws) / len(yaws):.3f} rad, "
                   f"최대 {max(yaws):.3f} rad")
+    locs = [r.get("loc") for r in legs if r.get("loc") is not None]
+    if locs:
+        print(f"위치추정 오차(AMCL vs 실제): 평균 {sum(locs) / len(locs):.3f} m, "
+              f"최대 {max(locs):.3f} m")
     notes = [r["note"] for r in legs if r["note"]]
     if notes:
         print("장애물: " + ", ".join(f"{s} {notes.count(s)}회" for s in sorted(set(notes))))
