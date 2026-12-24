@@ -3,7 +3,7 @@
 <package format="3">
   <name>delivery_robot_description</name>
   <version>0.0.0</version>
-  <description>TODO: Package description</description>
+  <description>URDF model and RViz settings for the delivery robot</description>
   <maintainer email="157443985+Saekyun@users.noreply.github.com">sanee1017</maintainer>
   <license>Apache-2.0</license>
 
